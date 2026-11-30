@@ -15,6 +15,19 @@ MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 SUPPORTED_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".webm", ".ogg"}
 SPEECH_LOCK = threading.Lock()
 TICKS_PER_SECOND = 10_000_000
+MAX_DURATION_SECONDS = 90
+
+
+def ffmpeg_executable():
+    executable = shutil.which("ffmpeg")
+    if executable:
+        return executable
+    # Platform wheels supply a binary on App Service, without apt-get at startup.
+    try:
+        from imageio_ffmpeg import get_ffmpeg_exe
+        return get_ffmpeg_exe()
+    except (ImportError, RuntimeError, OSError):
+        return None
 
 
 def wav_duration(path: Path) -> float:
@@ -31,7 +44,7 @@ def wav_duration(path: Path) -> float:
 
 
 def normalize_audio(source: Path, destination: Path) -> Path:
-    executable = shutil.which("ffmpeg")
+    executable = ffmpeg_executable()
     if not executable:
         if source.suffix.lower() != ".wav":
             raise AppError(415, "Install ffmpeg to process MP3, M4A, WebM, OGG, or AAC files. On a Mac with Homebrew: brew install ffmpeg")
@@ -188,4 +201,7 @@ def transcribe_upload(stream, filename: str | None) -> dict:
         if size == 0:
             raise AppError(422, "The uploaded file is empty.")
         normalized = normalize_audio(source, Path(directory) / "normalized.wav")
-        return recognize_file(normalized, wav_duration(normalized))
+        duration = wav_duration(normalized)
+        if duration > MAX_DURATION_SECONDS:
+            raise AppError(422, "For this synchronous checkpoint demo, use a recording of 90 seconds or less.")
+        return recognize_file(normalized, duration)

@@ -80,7 +80,12 @@ def analyze_text(text: str) -> dict:
     except AzureError as error:
         raise azure_failure(error) from None
 
-    key_terms = list(dict.fromkeys(phrases))
+    # The domain metric counts distinct phrases, including case variants only once.
+    distinct_phrases = {}
+    for phrase in phrases:
+        if phrase.strip():
+            distinct_phrases.setdefault(phrase.casefold().strip(), phrase.strip())
+    key_terms = list(distinct_phrases.values())
     unique_entities = {}
     for entity in entities:
         unique_entities.setdefault((entity["text"].casefold(), entity["category"]), entity)

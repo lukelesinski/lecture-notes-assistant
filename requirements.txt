@@ -5,3 +5,6 @@ python-dotenv>=1,<2
 azure-cognitiveservices-speech>=1.40,<2
 azure-ai-textanalytics>=5.3,<6
 azure-monitor-opentelemetry>=1.6,<2
+opentelemetry-api>=1.28,<2
+opentelemetry-sdk>=1.28,<2
+imageio-ffmpeg>=0.6,<1

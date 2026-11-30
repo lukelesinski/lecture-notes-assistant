@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lecture Notes Assistant</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/">LN <span>Lecture Notes Assistant</span></a><a href="/docs">API docs ↗</a></header>
+  <main>
+    <p class="eyebrow">LISTEN. ORGANIZE. REVIEW.</p>
+    <h1>Turn a lecture into<br><em>your next study session.</em></h1>
+    <p class="intro">Upload a short English recording to get a transcript, key terms, source-based notes, practice questions, and a spoken recap.</p>
+
+    <section class="card input-card" aria-labelledby="input-heading">
+      <div class="section-heading"><div><p class="eyebrow">01 / YOUR RECORDING</p><h2 id="input-heading">Start with a lecture segment</h2></div><span class="badge">90 seconds or less</span></div>
+      <label class="upload" for="audio-file"><strong id="file-label">Choose an audio file</strong><span>WAV, MP3, M4A, AAC, WebM, or OGG · up to 25 MB</span><input id="audio-file" type="file" accept=".wav,.mp3,.m4a,.aac,.webm,.ogg"></label>
+      <div class="record-row"><span>Or record here</span><button id="record" type="button">● Start recording</button><button id="stop" type="button" disabled>Stop recording</button><span id="record-time" aria-live="off"></span></div>
+      <audio id="source-audio" controls hidden aria-label="Original lecture recording"></audio>
+      <p class="privacy">Recordings are processed by Azure. This app deletes temporary server audio and keeps results only in this page; refreshing clears them. Use your own non-sensitive test recording.</p>
+      <div class="submit-row"><button class="primary" id="submit" disabled>Build my study guide →</button><p id="status" role="status" aria-live="polite">Choose a file or make a recording.</p></div>
+      <p class="error" id="error" role="alert" hidden></p>
+    </section>
+
+    <div id="results" hidden>
+      <div class="section-heading results-heading"><div><p class="eyebrow">02 / READY TO REVIEW</p><h2>Your study guide</h2></div><button id="download" type="button">Download result JSON</button></div>
+      <div class="metrics" id="metrics"></div>
+      <section class="card"><p class="eyebrow">LISTEN BACK</p><h2>Spoken recap</h2><p id="recap-text"></p><audio id="recap-audio" controls aria-label="Azure spoken recap"></audio></section>
+      <div class="columns">
+        <section class="card"><p class="eyebrow">THE MAIN IDEAS</p><h2>Lecture notes</h2><ul id="notes"></ul><h3>Key terms</h3><div class="tags" id="terms"></div><h3>Entities</h3><ul id="entities"></ul></section>
+        <section class="card"><p class="eyebrow">CHECK YOUR UNDERSTANDING</p><h2>Practice questions</h2><p id="quiz-status"></p><div id="quiz"></div></section>
+      </div>
+      <section class="card"><p class="eyebrow">KEEP THE CONTEXT</p><h2>Contextual glossary</h2><div id="glossary"></div><p class="muted">Entries quote the lecture; they are not independently generated definitions.</p></section>
+      <section class="card"><div class="section-heading"><div><p class="eyebrow">BACK TO THE SOURCE</p><h2>Transcript</h2></div><span class="badge">Click a timestamp to listen</span></div><div id="transcript"></div></section>
+      <section class="card evidence"><h2>Processing details</h2><p id="trace"></p><p id="timings"></p><p class="muted">Notes are selected transcript sentences. Questions use source-based fill-in-the-blank templates. Speech recognition and analysis can make mistakes; compare the results with your recording.</p></section>
+    </div>
+  </main>
+  <footer>Lecture Notes Assistant · Speech → Language → Speech <span><a href="/health">Health</a> · <a href="/telemetry-summary">Session metrics</a></span></footer>
+</body>
+</html>

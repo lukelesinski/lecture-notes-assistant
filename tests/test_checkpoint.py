@@ -173,7 +173,7 @@ class UploadTests(unittest.TestCase):
             visited.append(path.parent)
             self.assertTrue(path.exists())
             raise AppError(502, "Offline simulated Azure failure")
-        with patch("audio_pipeline.shutil.which", return_value=None), patch("audio_pipeline.recognize_file", side_effect=fail):
+        with patch("audio_pipeline.ffmpeg_executable", return_value=None), patch("audio_pipeline.recognize_file", side_effect=fail):
             with self.assertRaises(AppError):
                 transcribe_upload(wav_bytes(), "lecture.wav")
         self.assertFalse(visited[0].exists())
@@ -190,7 +190,7 @@ class UploadTests(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, 415)
 
     def test_unreadable_wav_is_415(self):
-        with patch("audio_pipeline.shutil.which", return_value=None):
+        with patch("audio_pipeline.ffmpeg_executable", return_value=None):
             with self.assertRaises(AppError) as raised:
                 transcribe_upload(io.BytesIO(b"not audio"), "bad.wav")
         self.assertEqual(raised.exception.status_code, 415)
@@ -240,11 +240,13 @@ class EndpointTests(unittest.TestCase):
         transcription = {"transcript": "Stratified sampling divides populations into groups.", "duration_seconds": 30, "segments": [], "words": [], "confidence": .9}
         analysis = {"language": {"code": "en"}, "key_terms": ["Stratified sampling"], "entities": [], "sentiment": {"label": "neutral"}}
         with patch.dict(os.environ, {name: "offline-test" for name in SETTINGS}), \
-             patch("main.transcribe_upload", return_value=transcription), patch("main.analyze_text", return_value=analysis):
+             patch("main.transcribe_upload", return_value=transcription), patch("main.analyze_text", return_value=analysis), \
+             patch("main.synthesize_summary", return_value={"text": "Recap", "voice": "en-US-JennyNeural", "mime_type": "audio/mpeg", "audio_base64": "bXAz", "character_count": 5}):
             response = self.client.post("/lecture-notes", files={"audio": ("lecture.wav", b"fake audio", "audio/wav")})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["metrics"]["key_terms_per_minute"], 2)
         self.assertIn("study_guide", response.json())
+        self.assertIn("spoken_summary", response.json())
 
 
 if __name__ == "__main__":
