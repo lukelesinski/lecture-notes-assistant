@@ -1,6 +1,6 @@
 # Feature Design Record — automated tests and Azure deployment
 
-**Draft, November 30, 2026. First live workflow run and evidence pending.**
+**Draft, November 30, 2026. Successful deployment and blocked-deployment evidence captured.**
 
 ## What and why
 
@@ -22,11 +22,14 @@ The workflow reuses Azure App Service Linux F1 and the existing Speech, Language
 
 ## Build notes
 
-AI assistance prepared the workflow, scoped identity setup script, package metadata, deployment verification script, and offline checks. The existing workflow is extended rather than adding a parallel deployment path. Local checks cover stale release rejection and missing runtime configuration. Azure identity setup, GitHub variable configuration, the first deployment, and full audio processing require live verification.
+AI assistance prepared the workflow, scoped identity setup script, package metadata, deployment verification script, and offline checks. I configured the Azure identity and GitHub variables and ran the workflow. The initial login failed because the setup used a name-only OIDC subject; GitHub presented an immutable subject containing numeric owner and repository IDs. Correcting Azure's credential and the saved script resolved the mismatch. Forty offline tests passed. A recording still processed successfully after deployment, with working source playback and highlighting.
 
 ## Evidence
 
-**Pending:** add the successful workflow URL, deployed commit SHA, screenshot of both green jobs, and the live recording result. Add the intentional-failure run link showing the dependent deployment job skipped. Include a live `/static/release.json` result matching the workflow commit. Screenshots and run links must come from actual executions.
+- [Initial successful deployment](https://github.com/lukelesinski/lecture-notes-assistant/actions/runs/46520282685), commit `7d0463f`: tests and deployment passed; the run summary verifies live health, runtime configuration, and the published commit.
+- [Intentional failure demonstration](https://github.com/lukelesinski/lecture-notes-assistant/actions/runs/46522222887): the explicitly selected demo test failed and deployment was skipped. This was not an application defect.
+- [Successful push after saving the identity fix](https://github.com/lukelesinski/lecture-notes-assistant/actions/runs/46522796766), commit `85cfcfd`: both jobs passed normally.
+- Screenshots: [successful workflow](evidence/track2-success.png) and [blocked deployment](evidence/track2-blocked.png). The first screenshot shows the initial successful commit; the final successful run is linked above.
 
 ## Limitations and next steps
 

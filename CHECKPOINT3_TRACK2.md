@@ -1,6 +1,6 @@
 # Track 2 — test-gated GitHub Actions deployment
 
-Prepared November 30, 2026. Live workflow execution and evidence are pending.
+Verified November 30, 2026. Successful live deployment and an intentional blocked-deployment demonstration are recorded in `CHECKPOINT3.md`. The remaining sections document setup and reproduction.
 
 ## What changes
 
@@ -17,6 +17,8 @@ bash setup_github_azure.sh
 ```
 
 The script reuses the active subscription and verifies the existing web app before creating the identity `lecture-notes-github-ll` in West US. It creates a `github-main` federated credential and a Website Contributor assignment at the web app's scope. It prints three identifiers, not credentials. If any Azure command fails, stop and inspect that error before proceeding.
+
+This repository uses the immutable subject `repo:lukelesinski@143552125/lecture-notes-assistant@1461657455:ref:refs/heads/main`. The first login failed with AADSTS700213 because the original script used a name-only subject. Azure's subject and the saved script now match the actual GitHub token. For another repository, obtain its actual subject instead of reusing these IDs.
 
 ## 2. Set GitHub variables
 

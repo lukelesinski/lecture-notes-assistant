@@ -30,7 +30,7 @@ AI assistance generated the summary client, evidence mapping, question rules, in
 
 Live URL: https://lecture-notes-assistant-ll-cvh2frdydwhdftg5.westus-01.azurewebsites.net/
 
-The November 30 live screenshot shows notes about stratified sampling, timestamped source passages with Listen/Pause/Highlight controls, and a revealed practice question and answer. Application Insights shows `feature.study_guide_summary` nested inside the Language stage, alongside Speech-to-text and Text-to-speech. Operation ID: `b0eefbc91f9fd4cb92491a41aa522b98`; summary call status `true`, duration about 2.9 seconds. A separate Logs screenshot shows three successful summary calls. Attach the live-interface and selected-summary-span screenshots to the submission. Confirm the actual uploaded recording filename when personalizing this record.
+The [live screenshot](evidence/track1-live.png) shows notes about stratified sampling, timestamped source passages with Listen/Pause/Highlight controls, and a revealed question and answer. The [Application Insights screenshot](evidence/track1-trace.png) shows `feature.study_guide_summary` inside the Language stage, alongside Speech-to-text and Text-to-speech. Operation ID: `b0eefbc91f9fd4cb92491a41aa522b98`; call status `true`, duration about 2.9 seconds. A separate Logs view showed three successful summary calls. After automatic deployment, a recording still processed with working source playback and highlighting.
 
 ## Limitations and next steps
 
