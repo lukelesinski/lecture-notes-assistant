@@ -73,6 +73,9 @@ class ObservabilityTests(unittest.TestCase):
         self.assertEqual(response.json()["trace_id"], f"{root.context.trace_id:032x}")
         self.assertLessEqual(stages[0].end_time, stages[1].start_time)
         self.assertLessEqual(stages[1].end_time, stages[2].start_time)
+        feature = next(span for span in spans if span.name == "feature.study_guide_summary")
+        self.assertEqual(feature.parent.span_id, stages[1].context.span_id)
+        self.assertEqual(feature.context.trace_id, root.context.trace_id)
         exported = self.reader.get_metrics_data()
         metrics = {metric.name: metric for resource in exported.resource_metrics
                    for scope in resource.scope_metrics for metric in scope.metrics}

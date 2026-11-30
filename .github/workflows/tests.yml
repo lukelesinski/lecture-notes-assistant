@@ -1,14 +1,24 @@
-name: Offline tests
+name: Test and deploy to Azure
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      demonstrate_failed_gate:
+        description: Intentionally fail a demo test so deployment is skipped
+        type: boolean
+        default: false
 permissions:
   contents: read
+concurrency:
+  group: lecture-notes-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   test:
+    name: Test and package
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,3 +29,66 @@ jobs:
       - run: python -m unittest discover -s tests -v
         env:
           APPLICATIONINSIGHTS_CONNECTION_STRING: ''
+      - name: Optional failed-test gate demonstration
+        if: github.event_name == 'workflow_dispatch' && inputs.demonstrate_failed_gate
+        run: |
+          python - <<'PY'
+          import unittest
+          class GateDemonstration(unittest.TestCase):
+              def test_intentional_failure(self):
+                  self.fail('Intentional demonstration: the dependent deployment job must be skipped.')
+          unittest.main()
+          PY
+      - name: Package tested source with its commit ID
+        run: python scripts/package.py --revision "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-app
+          path: deployment.zip
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    name: Deploy and verify
+    needs: test
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-app
+      - name: Sign in to Azure with OpenID Connect
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy tested ZIP
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: lecture-notes-assistant-ll
+          resource-group-name: lecture-notes-rg
+          package: deployment.zip
+          type: zip
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check live health and deployed commit
+        run: >-
+          python scripts/verify_deployment.py
+          --url https://lecture-notes-assistant-ll-cvh2frdydwhdftg5.westus-01.azurewebsites.net
+          --revision "$GITHUB_SHA"
+      - name: Record deployment evidence
+        run: |
+          {
+            echo '### Verified Azure deployment'
+            echo "- Commit: $GITHUB_SHA"
+            echo '- Live URL: https://lecture-notes-assistant-ll-cvh2frdydwhdftg5.westus-01.azurewebsites.net/'
+            echo '- Offline tests passed before deployment.'
+            echo '- Live health, runtime configuration, and published commit verified.'
+          } >> "$GITHUB_STEP_SUMMARY"

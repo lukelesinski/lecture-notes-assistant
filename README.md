@@ -1,5 +1,7 @@
 # Lecture Notes Assistant
 
+**Track 1 update (v0.3.0):** Azure-selected summary notes, source-linked study items, improved source-based recall questions, and feature telemetry. See `CHECKPOINT3_TRACK1.md` for installation, testing, deployment, and evidence capture.
+
 Python 3.12 / FastAPI prototype for short English lecture recordings. Checkpoint 2 adds a browser interface, a real Azure neural spoken recap, and correlated pipeline telemetry to the existing continuous-transcription and Azure Language backend.
 
 ## Run locally
@@ -31,7 +33,7 @@ Use values from your existing Azure resources. Do not paste credentials or the c
 1. Record in the browser or select an audio file, then submit it.
 2. `POST /lecture-notes` continuously transcribes every utterance with Azure Speech.
 3. Azure Language detects transcript language and extracts key phrases, entities, and sentiment.
-4. The app selects transcript sentences for notes and source-based practice questions.
+4. Azure extractive summarization selects up to three notes. The app builds source-backed concepts and recall questions, with recording links and transcript highlighting.
 5. Azure Speech synthesizes a bounded recap as MP3 using `en-US-JennyNeural`.
 6. The page displays the guide, transcript timestamp buttons, and original/recap audio players.
 
@@ -78,18 +80,18 @@ Temporary uploaded and converted server audio is deleted on success and failure.
 
 Telemetry records numeric counts, timings, outcomes, and trace identifiers, not transcripts, term/entity text, audio, filenames, or credentials. The initial English recognition locale is `en-US`; detecting the language of its transcript does not provide multilingual audio recognition. Missing confidence remains `null`.
 
-Notes are selected source sentences; contextual glossary entries quote the lecture rather than invent definitions. Questions are fill-in-the-blank templates. Fewer than three matching source sentences produces an explicit insufficient-material status. This remains a baseline for Track 1, not completed Azure extractive summarization. Timestamp buttons navigate original audio segments; linking each generated study item to a supporting source is further Track 1 work.
+Notes are selected source sentences; contextual glossary entries quote the lecture rather than invent definitions. Questions are source-based recall templates. Fewer than three matching source sentences produces an explicit insufficient-material status. The Track 1 update adds Azure extractive summarization and per-item source links. Definition, process, and explanation question templates use explicit transcript evidence. Inputs under 25 words report insufficient material. See the draft feature record for limitations and the pending live evidence checklist.
 
 One Python worker preserves the in-process Speech lock. It is not a distributed concurrency limit. Public access has no user accounts or rate-limiting in this checkpoint prototype; production access controls and longer asynchronous jobs are future work.
 
 ## Verification and deployment
 
 ```bash
-python -m unittest discover -s tests -v
+APPLICATIONINSIGHTS_CONNECTION_STRING="" python -m unittest discover -s tests -v
 python scripts/package.py
 ```
 
-The packaging script writes `deployment.zip` with `main.py` at the ZIP root and excludes `.env`, virtual environments, and historical recording results. The GitHub workflow runs offline tests on pushes to main and pull requests. It does not yet deploy automatically; finishing a test-gated deployment job and collecting fail/pass evidence remains Track 2 work.
+The packaging script writes `deployment.zip` with `main.py` at the ZIP root and excludes `.env`, virtual environments, and historical recording results. The updated GitHub workflow runs offline tests and packages source on main pushes and pull requests. After the OIDC setup in `CHECKPOINT3_TRACK2.md`, main pushes deploy the tested artifact and verify live health and the published commit. The first automated deployment and fail/pass evidence remain pending until that setup is completed. The manually selected failure demonstration never reaches deployment.
 
 See `CHECKPOINT2.md` for App Service setup and evidence capture. Cloud deployment and live Azure service calls must still be checked in your account. Offline tests use mocked Azure responses and in-memory OpenTelemetry exporters.
 

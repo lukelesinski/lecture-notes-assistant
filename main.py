@@ -21,11 +21,12 @@ from pydantic import BaseModel, Field, field_validator
 from audio_pipeline import ffmpeg_executable, transcribe_upload
 from errors import AppError
 from language_service import analyze_text, detect_transcript_language
-from study_material import make_study_material
+from source_study_guide import make_source_study_guide
+from summary_service import summarize_transcript
 from speech_output import recap_text, synthesize_summary
 from telemetry import RequestTraceMiddleware, record_outcome, session_summary, stage
 
-app = FastAPI(title="Lecture Notes Assistant", version="0.2.0",
+app = FastAPI(title="Lecture Notes Assistant", version="0.3.0",
               description="Upload an English lecture segment for continuous transcription and Azure Language analysis.")
 app.add_middleware(RequestTraceMiddleware)
 app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static")
@@ -107,7 +108,12 @@ def lecture_notes(audio: UploadFile = File(...)):
         with stage("stage.language_analysis", "language_ms", timings):
             analysis = analyze_text(transcription["transcript"])
             transcription["language"] = analysis["language"]
-            study_guide = make_study_material(transcription["transcript"], analysis["key_terms"])
+            with stage("feature.study_guide_summary", "study_guide_summary_ms", timings) as summary_span:
+                summary = summarize_transcript(transcription["transcript"], analysis["language"]["code"])
+                study_guide = make_source_study_guide(transcription["transcript"], analysis["key_terms"],
+                                                     summary, transcription.get("segments", []))
+                summary_span.set_attribute("feature.summary_status", summary["status"])
+                summary_span.set_attribute("feature.source_link_count", study_guide["source_link_count"])
         with stage("stage.text_to_speech", "tts_ms", timings):
             spoken_summary = synthesize_summary(recap_text(analysis, study_guide))
         duration = transcription["duration_seconds"]
@@ -119,6 +125,9 @@ def lecture_notes(audio: UploadFile = File(...)):
             "key_phrase_count": len(analysis["key_terms"]), "entity_count": len(analysis["entities"]),
             "sentiment_positive": analysis["sentiment"].get("confidence_scores", {}).get("positive"),
             "tts_character_count": spoken_summary["character_count"],
+            "study_guide_note_count": len(study_guide["note_items"]),
+            "study_guide_source_link_count": study_guide["source_link_count"],
+            "study_guide_question_count": len(study_guide["quiz"]),
         }
         for name, value in values.items():
             if value is not None:

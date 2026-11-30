@@ -98,7 +98,7 @@ def record_outcome(outcome, values, trace_id):
         _latest = {"outcome": outcome, "trace_id": trace_id, "metrics": safe}
     for name, value in safe.items():
         # Stage histograms are recorded by stage(), including when they fail.
-        if name not in ("stt_ms", "language_ms", "tts_ms"):
+        if name not in ("stt_ms", "language_ms", "tts_ms", "study_guide_summary_ms"):
             record_metric(name, value, "ms" if name.endswith("_ms") else "1", {"outcome": outcome})
     logger.info("Lecture pipeline finished", extra={
         "microsoft.custom_event.name": "lecture_pipeline_completed",

@@ -77,6 +77,61 @@ function add(parent, tag, text, className) {
   parent.appendChild(element);
   return element;
 }
+function timestamp(seconds) {
+  return `${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,'0')}`;
+}
+function playSource(seconds) {
+  $('recap-audio').pause();
+  const player = $('source-audio');
+  try { player.currentTime = seconds; }
+  catch (_) { return error('The original audio is not ready for seeking. Try playing it once first.'); }
+  player.play().catch(() => error('This browser cannot play the original format. Read the highlighted source passage instead.'));
+}
+function renderTranscript(data, selectedSource = null) {
+  const container = $('transcript');
+  container.replaceChildren();
+  const segments = data.study_guide.source_segments?.length ? data.study_guide.source_segments : [
+    {id:0,text:data.transcription.transcript,start_char:0,
+     end_char:Array.from(data.transcription.transcript).length,offset:null}
+  ];
+  for (const segment of segments) {
+    const row = add(container,'p','','transcript-row');
+    if (segment.offset != null) {
+      const button = add(row,'button',timestamp(segment.offset)); button.type = 'button';
+      button.setAttribute('aria-label',`Play original recording from ${timestamp(segment.offset)}`);
+      button.addEventListener('click',() => playSource(segment.offset));
+    }
+    const characters = Array.from(segment.text);
+    const left = selectedSource ? Math.max(0,selectedSource.start_char-segment.start_char) : characters.length;
+    const right = selectedSource ? Math.min(characters.length,selectedSource.end_char-segment.start_char) : 0;
+    if (left < right) {
+      add(row,'span',characters.slice(0,left).join(''));
+      add(row,'mark',characters.slice(left,right).join(''));
+      add(row,'span',characters.slice(right).join(''));
+    } else add(row,'span',segment.text);
+  }
+}
+function sourcePassage(parent, source, data) {
+  if (!source) return;
+  const detail = add(parent,'details','','source-details');
+  const timeLabel = source.start_seconds == null ? '' : ` · ${timestamp(source.start_seconds)}`;
+  add(detail,'summary','Source passage'+timeLabel);
+  add(detail,'p',source.excerpt,'source-quote');
+  const actions = add(detail,'div','','source-actions');
+  if (source.start_seconds != null) {
+    const play = add(actions,'button',`▶ Listen from ${timestamp(source.start_seconds)}`); play.type = 'button';
+    play.addEventListener('click',() => playSource(source.start_seconds));
+    const pause = add(actions,'button','⏸ Pause audio');
+    pause.type = 'button';
+    pause.addEventListener('click',() => $('source-audio').pause());
+    if (source.timing_precision === 'segment') add(detail,'p','Audio starts at the containing speech segment.','muted');
+  }
+  const view = add(actions,'button','Highlight in transcript'); view.type = 'button';
+  view.addEventListener('click',() => {
+    renderTranscript(data,source);
+    ($('transcript').querySelector('mark') || $('transcript')).scrollIntoView({behavior:'smooth',block:'center'});
+  });
+}
 function render(data) {
   const transcription = data.transcription, analysis = data.analysis, guide = data.study_guide;
   const containers = ['metrics','notes','terms','entities','quiz','glossary','transcript'];
@@ -87,34 +142,41 @@ function render(data) {
     [analysis.key_terms.length,'Distinct key phrases'],
     [data.metrics.key_terms_per_minute ?? 'Unavailable','Key terms per minute']
   ].forEach(([value,label]) => {const tile = add($('metrics'),'div','','metric');add(tile,'strong',value);add(tile,'span',label);});
-  guide.notes.forEach(note => add($('notes'),'li',note));
+  const ready = guide.summary?.status === 'ready';
+  $('guide-status').textContent = ready
+    ? `${guide.note_items.length} focused notes · ${guide.glossary.length} concepts · ${guide.quiz.length} practice questions · ${guide.source_link_count} audio source links`
+    : (guide.summary?.message || 'Limited lecture content. Record a longer segment for a more useful guide.');
+  $('notes-method').textContent = ready ? 'Key sentences selected by Azure AI Language, with links to the evidence.' : 'Limited source excerpts; Azure summarization was skipped for this short input.';
+  (guide.note_items || guide.notes.map(text => ({text}))).forEach(note => {
+    const row = add($('notes'),'li',note.text);
+    sourcePassage(row,note.source,data);
+  });
   analysis.key_terms.forEach(term => add($('terms'),'span',term,'tag'));
   analysis.entities.forEach(entity => add($('entities'),'li',`${entity.text} · ${entity.category}`));
   if (!analysis.entities.length) add($('entities'),'li','No entities identified.');
-  $('quiz-status').textContent = guide.quiz_status === 'ready' ? 'Reveal each answer after trying the question.' : 'The recording did not supply three distinct matching sentences. The available questions appear below.';
-  guide.quiz.forEach((question,index) => {const detail = add($('quiz'),'details','');add(detail,'summary',`${index+1}. ${question.question}`);add(detail,'p','Answer: '+question.answer);add(detail,'p','Source: '+question.source_excerpt);});
-  guide.glossary.forEach(entry => {const row = add($('glossary'),'div','','glossary-entry');add(row,'strong',entry.term);add(row,'p',entry.source_excerpt);});
+  $('quiz-status').textContent = guide.quiz_status === 'ready' ? 'Try each question, reveal the answer, then check its source passage.' : 'This recording does not support three distinct questions. The available source-backed questions appear below.';
+  guide.quiz.forEach((question,index) => {
+    const detail = add($('quiz'),'details','','question');
+    add(detail,'summary',`${index+1}. ${question.question}`);
+    add(detail,'p','Answer: '+question.answer);
+    sourcePassage(detail,question.source,data);
+  });
+  guide.glossary.forEach(entry => {
+    const row = add($('glossary'),'div','','glossary-entry');
+    add(row,'strong',entry.term);
+    add(row,'p',entry.definition ? 'Lecture definition' : 'Used in this context','concept-label');
+    add(row,'p',entry.definition || entry.source_excerpt);
+    sourcePassage(row,entry.source,data);
+  });
   if (!guide.glossary.length) add($('glossary'),'p','No matching glossary excerpts were found.');
-  if (transcription.segments.length) {
-    transcription.segments.forEach(segment => {
-      const row = add($('transcript'),'p','');
-      const stamp = `${Math.floor(segment.offset/60)}:${String(Math.floor(segment.offset%60)).padStart(2,'0')}`;
-      const button = add(row,'button',stamp); button.type = 'button';
-      button.setAttribute('aria-label',`Play original recording from ${stamp}`);
-      button.addEventListener('click', () => {
-        $('source-audio').currentTime = segment.offset;
-        $('source-audio').play().catch(() => error('This browser cannot play the original format. Read the transcript or download and play the original recording locally.'));
-      });
-      add(row,'span',segment.text);
-    });
-  } else add($('transcript'),'p',transcription.transcript);
+  renderTranscript(data);
   $('recap-text').textContent = data.spoken_summary.text;
   if (recapUrl) URL.revokeObjectURL(recapUrl);
   const bytes = Uint8Array.from(atob(data.spoken_summary.audio_base64), char => char.charCodeAt(0));
   recapUrl = URL.createObjectURL(new Blob([bytes], {type:data.spoken_summary.mime_type}));
   $('recap-audio').src = recapUrl;
   $('trace').textContent = data.trace_id ? 'Application Insights operation ID: '+data.trace_id : 'Azure telemetry is not configured. Add the connection string on the server to export traces.';
-  $('timings').textContent = `Speech to text: ${data.metrics.stt_ms} ms · Language: ${data.metrics.language_ms} ms · Text to speech: ${data.metrics.tts_ms} ms · Total: ${data.metrics.total_ms} ms · Sentiment: ${analysis.sentiment.label}`;
+  $('timings').textContent = `Speech to text: ${data.metrics.stt_ms} ms · Language: ${data.metrics.language_ms} ms (including study-guide summary: ${data.metrics.study_guide_summary_ms ?? 'unavailable'} ms) · Text to speech: ${data.metrics.tts_ms} ms · Total: ${data.metrics.total_ms} ms · Sentiment: ${analysis.sentiment.label}`;
   $('results').hidden = false;
   $('results').scrollIntoView({behavior:'smooth',block:'start'});
 }

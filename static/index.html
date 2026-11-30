@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Lecture Notes Assistant</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/app.js" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=0.3.0">
+  <script src="/static/app.js?v=0.3.0" defer></script>
 </head>
 <body>
   <header><a class="brand" href="/">LN <span>Lecture Notes Assistant</span></a><a href="/docs">API docs ↗</a></header>
@@ -27,14 +27,15 @@
     <div id="results" hidden>
       <div class="section-heading results-heading"><div><p class="eyebrow">02 / READY TO REVIEW</p><h2>Your study guide</h2></div><button id="download" type="button">Download result JSON</button></div>
       <div class="metrics" id="metrics"></div>
+      <section class="card feature-banner"><p class="eyebrow">SOURCE-BACKED STUDY GUIDE</p><h2>Learn the idea. Check the evidence.</h2><p id="guide-status"></p><p class="muted">Open a source passage beside any study item to hear it in your recording or highlight it in the transcript.</p></section>
       <section class="card"><p class="eyebrow">LISTEN BACK</p><h2>Spoken recap</h2><p id="recap-text"></p><audio id="recap-audio" controls aria-label="Azure spoken recap"></audio></section>
       <div class="columns">
-        <section class="card"><p class="eyebrow">THE MAIN IDEAS</p><h2>Lecture notes</h2><ul id="notes"></ul><h3>Key terms</h3><div class="tags" id="terms"></div><h3>Entities</h3><ul id="entities"></ul></section>
+        <section class="card"><p class="eyebrow">THE MAIN IDEAS</p><h2>Focused lecture notes</h2><p class="muted" id="notes-method"></p><ul id="notes"></ul><h3>Key terms</h3><div class="tags" id="terms"></div><h3>Entities</h3><ul id="entities"></ul></section>
         <section class="card"><p class="eyebrow">CHECK YOUR UNDERSTANDING</p><h2>Practice questions</h2><p id="quiz-status"></p><div id="quiz"></div></section>
       </div>
-      <section class="card"><p class="eyebrow">KEEP THE CONTEXT</p><h2>Contextual glossary</h2><div id="glossary"></div><p class="muted">Entries quote the lecture; they are not independently generated definitions.</p></section>
+      <section class="card"><p class="eyebrow">KEEP THE CONTEXT</p><h2>Concepts from your lecture</h2><div id="glossary"></div><p class="muted">Definitions appear only when stated in the lecture. Other entries show how a term is used.</p></section>
       <section class="card"><div class="section-heading"><div><p class="eyebrow">BACK TO THE SOURCE</p><h2>Transcript</h2></div><span class="badge">Click a timestamp to listen</span></div><div id="transcript"></div></section>
-      <section class="card evidence"><h2>Processing details</h2><p id="trace"></p><p id="timings"></p><p class="muted">Notes are selected transcript sentences. Questions use source-based fill-in-the-blank templates. Speech recognition and analysis can make mistakes; compare the results with your recording.</p></section>
+      <section class="card evidence"><h2>Processing details</h2><p id="trace"></p><p id="timings"></p><p class="muted">Notes use Azure extractive summarization and retain the lecture's wording. Practice questions use source-based rules. Speech recognition can make mistakes; use the source passages to check the results.</p></section>
     </div>
   </main>
   <footer>Lecture Notes Assistant · Speech → Language → Speech <span><a href="/health">Health</a> · <a href="/telemetry-summary">Session metrics</a></span></footer>
