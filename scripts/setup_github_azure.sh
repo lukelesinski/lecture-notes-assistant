@@ -26,7 +26,7 @@ fi
 az identity federated-credential create \
   --resource-group "$deploy_group" --identity-name "$deploy_identity" --name github-main \
   --issuer 'https://token.actions.githubusercontent.com' \
-  --subject "repo:$deploy_repo:ref:refs/heads/main" \
+  --subject 'repo:lukelesinski@143552125/lecture-notes-assistant@1461657455:ref:refs/heads/main' \
   --audiences 'api://AzureADTokenExchange' --output none
 
 printf '\nAzure deployment identity configured for %s on main.\n' "$deploy_repo"
