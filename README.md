@@ -1,5 +1,7 @@
 # Lecture Notes Assistant
 
+**Final monitoring update (v0.3.1):** assignment metric names, signed sentiment, success/error request attributes, recent-call summary statistics, and entity-type counts in the spoken recap. See [final monitoring steps](docs/FINAL_MONITORING.md). The App Service plan was scaled to **Basic B1 on December 7** for testing and grading; Speech and Language remain on their existing tiers. The earlier checkpoint documents describe the historical F1 setup.
+
 **Track 1 update (v0.3.0):** Azure-selected summary notes, source-linked study items, improved source-based recall questions, and feature telemetry. See `CHECKPOINT3_TRACK1.md` for installation, testing, deployment, and evidence capture.
 
 **Checkpoint 3:** both extensions are live. See [the checkpoint status and evidence](CHECKPOINT3.md), [Track 1 design draft](docs/FEATURE_TRACK1_DRAFT.md), [Track 2 design draft](docs/FEATURE_TRACK2_DRAFT.md), and [repository credential review](docs/SECURITY_REVIEW.md).
@@ -70,11 +72,17 @@ Telemetry initializes after `.env` loading and before FastAPI/Azure service impo
 - `stage.language_analysis`
 - `stage.text_to_speech`
 
-The main response includes `trace_id`, matching Application Insights `operation_Id`. Errors stop later stages and mark the failed stage. OpenTelemetry histograms export `stt_ms`, `language_ms`, `tts_ms`, `total_ms`, `stt_confidence`, audio duration, word/key-phrase/entity counts, positive sentiment confidence, TTS character count, and the domain metric **`key_terms_per_minute`**. A `lecture_pipeline_completed` custom event records success/failure without lecture content.
+The main response includes `trace_id`, matching the explicit SERVER request's Application Insights `operation_Id`. Errors stop later stages and mark the failed stage. SDK instrumentation may insert additional endpoint/dependency spans within that request; all stages remain correlated.
+
+Required exported metrics are `stt_confidence`, `stt_duration_seconds`, `stt_word_count`, `language_entity_count`, `language_keyphrase_count`, `language_sentiment`, `tts_char_count`, `stage_stt_ms`, `stage_language_ms`, and `stage_tts_ms`. Metrics carry `audio_format` and `language` dimensions. Histograms retain measurements and counts; `language_sentiment` uses a gauge because its mapping includes negative values: positive=1, neutral=0, negative=-1, mixed=0. The actual mixed label is retained on the request and in the session breakdown. A gauge exports its latest value per dimension set/collection interval, so its metric sample count is not the total number of pipeline calls. Missing confidence is omitted from export, not replaced with zero.
+
+Existing names (`stt_ms`, `language_ms`, `tts_ms`, duration/count names), positive sentiment confidence, feature metrics, `total_ms`, and **`key_terms_per_minute`** remain available for earlier queries and the interface. Aliases have identical measurements; do not add old and new names together when counting calls. Stage timings include measured failed stages and have an `outcome` dimension.
+
+The SERVER request receives `event.name=pipeline_completed` or `pipeline_error`. Success attributes include confidence when available, language, entity count, sentiment, and audio format. Failure attributes identify the stage and a generic safe message. The logger also emits a same-named custom event; no raw SDK error, lecture content, or supplied filename is logged by this application.
 
 `key_terms_per_minute = distinct case-insensitive Azure key phrases / (audio duration seconds / 60)`
 
-`/telemetry-summary` is process-local and resets on restart. Its `azure_export_enabled` flag indicates configuration, not verified ingestion. Azure portal traces/metrics from a real request are the required evidence. Telemetry export is batched; allow several minutes and keep the app running. See `CHECKPOINT2.md` for KQL and screenshot steps.
+`/telemetry-summary` is process-local and resets on restart. It includes totals, averages, minimum confidence, a nearest-rank STT p95, sentiment breakdown, and the ten most recent calls with timestamps and trace IDs. Averages/minima and sentiment counts cover the process lifetime; p95 uses measured STT durations in the last 1000 calls, including failed stages/pipelines. Failed calls without a measurement do not contribute a zero. History holds numeric metrics and fixed labels only. Its `azure_export_enabled` flag indicates configuration, not verified ingestion. Azure portal traces/metrics from a real request are the required evidence. Telemetry export is batched; allow several minutes and keep the app running. See `docs/FINAL_MONITORING.md` for the final queries and alert steps.
 
 ## Privacy and limitations
 

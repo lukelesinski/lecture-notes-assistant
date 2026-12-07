@@ -82,6 +82,19 @@ class ObservabilityTests(unittest.TestCase):
         point = metrics["key_terms_per_minute"].data.data_points[0]
         self.assertEqual(point.sum, 2)
         self.assertEqual(point.count, 1)
+        expected_metrics = {"stt_confidence", "stt_duration_seconds", "stt_word_count",
+                            "language_entity_count", "language_keyphrase_count", "language_sentiment",
+                            "tts_char_count", "stage_stt_ms", "stage_language_ms", "stage_tts_ms"}
+        self.assertTrue(expected_metrics.issubset(metrics))
+        for name in expected_metrics:
+            point = metrics[name].data.data_points[0]
+            self.assertEqual(point.attributes["audio_format"], "wav")
+            self.assertEqual(point.attributes["language"], "en")
+            if name != "language_sentiment":
+                self.assertEqual(point.count, 1, f"{name} must not be recorded twice")
+        self.assertEqual(root.attributes["event.name"], "pipeline_completed")
+        self.assertEqual(root.attributes["audio.format"], "wav")
+        self.assertEqual(root.attributes["sentiment"], "neutral")
         for span in spans:
             self.assertNotIn("Private lecture content", repr(span.attributes))
             self.assertNotIn("private-name", repr(span.attributes))
@@ -100,6 +113,49 @@ class ObservabilityTests(unittest.TestCase):
         summary = self.client.get("/telemetry-summary").json()
         self.assertEqual(summary["latest_request"]["outcome"], "failed")
         self.assertNotIn("Private lecture content", str(summary))
+        root = next(span for span in spans if span.name == "POST /lecture-notes")
+        self.assertEqual(root.attributes["event.name"], "pipeline_error")
+        self.assertEqual(root.attributes["error.stage"], "language_analysis")
+        self.assertEqual(root.status.status_code, StatusCode.ERROR)
+
+    def test_negative_sentiment_is_exported_as_a_signed_measurement(self):
+        self.analysis["sentiment"]["label"] = "negative"
+        with patch("main.transcribe_upload", return_value=self.transcription), \
+             patch("main.analyze_text", return_value=self.analysis), \
+             patch("main.synthesize_summary", return_value=self.spoken):
+            response = self.request()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["metrics"]["language_sentiment"], -1)
+        exported = self.reader.get_metrics_data()
+        metrics = {metric.name: metric for resource in exported.resource_metrics
+                   for scope in resource.scope_metrics for metric in scope.metrics}
+        self.assertEqual(metrics["language_sentiment"].data.data_points[0].value, -1)
+
+    def test_missing_confidence_is_omitted_from_export_instead_of_invented(self):
+        self.transcription["confidence"] = None
+        with patch("main.transcribe_upload", return_value=self.transcription), \
+             patch("main.analyze_text", return_value=self.analysis), \
+             patch("main.synthesize_summary", return_value=self.spoken):
+            response = self.request()
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()["metrics"]["stt_confidence"])
+        exported = self.reader.get_metrics_data()
+        metrics = {metric.name for resource in exported.resource_metrics
+                   for scope in resource.scope_metrics for metric in scope.metrics}
+        self.assertNotIn("stt_confidence", metrics)
+
+    def test_raw_service_error_and_filename_do_not_enter_failure_telemetry(self):
+        sensitive = "private transcript and service-key-placeholder"
+        with patch("main.transcribe_upload", return_value=self.transcription), \
+             patch("main.analyze_text", side_effect=RuntimeError(sensitive)):
+            with self.assertLogs("lecture_notes", level="INFO") as logs:
+                response = self.request()
+        self.assertEqual(response.status_code, 500)
+        spans = self.exporter.get_finished_spans()
+        captured = repr([(span.attributes, span.events) for span in spans]) + repr(logs.records[0].__dict__)
+        self.assertNotIn(sensitive, captured)
+        self.assertNotIn("private-name", captured)
+        self.assertEqual(logs.records[0].__dict__["microsoft.custom_event.name"], "pipeline_error")
 
 
 class SpokenOutputTests(unittest.TestCase):

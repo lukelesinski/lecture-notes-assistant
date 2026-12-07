@@ -15,7 +15,7 @@ initialize_telemetry()
 from fastapi import FastAPI, File, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
 from pydantic import BaseModel, Field, field_validator
 
 from audio_pipeline import ffmpeg_executable, transcribe_upload
@@ -24,9 +24,9 @@ from language_service import analyze_text, detect_transcript_language
 from source_study_guide import make_source_study_guide
 from summary_service import summarize_transcript
 from speech_output import recap_text, synthesize_summary
-from telemetry import RequestTraceMiddleware, record_outcome, session_summary, stage
+from telemetry import RequestTraceMiddleware, pipeline_span, record_outcome, session_summary, stage, with_metric_aliases
 
-app = FastAPI(title="Lecture Notes Assistant", version="0.3.0",
+app = FastAPI(title="Lecture Notes Assistant", version="0.3.1",
               description="Upload an English lecture segment for continuous transcription and Azure Language analysis.")
 app.add_middleware(RequestTraceMiddleware)
 app.mount("/static", StaticFiles(directory=Path(__file__).with_name("static")), name="static")
@@ -96,50 +96,82 @@ def transcribe(audio: UploadFile = File(...)):
 def lecture_notes(audio: UploadFile = File(...)):
     start = perf_counter()
     timings = {}
-    span = trace.get_current_span()
+    span = pipeline_span()
     context = span.get_span_context()
     trace_id = f"{context.trace_id:032x}" if context.is_valid else None
+    # Keep telemetry dimensions low-cardinality; never export the supplied filename.
+    suffix = Path(audio.filename or "").suffix.lower().lstrip(".")
+    audio_format = suffix if suffix in {"wav", "mp3", "m4a", "aac", "webm", "ogg"} else "unknown"
+    attributes = {"audio_format": audio_format, "language": "en"}
+    span.set_attribute("audio.format", audio_format)
+    current_stage = "configuration"
     try:
         require_settings(SETTINGS[:4])
-        with stage("stage.speech_to_text", "stt_ms", timings):
+        current_stage = "speech_to_text"
+        with stage("stage.speech_to_text", "stt_ms", timings, attributes) as stt_span:
             transcription = transcribe_upload(audio.file, audio.filename)
+            if transcription["confidence"] is not None:
+                stt_span.set_attribute("stt.confidence", transcription["confidence"])
+            stt_span.set_attribute("stt.word_count", len(transcription["transcript"].split()))
+        current_stage = "transcript_validation"
         if len(transcription["transcript"]) > 40_000:
             raise AppError(422, "For this prototype, use a lecture segment with at most 40,000 transcript characters.")
-        with stage("stage.language_analysis", "language_ms", timings):
+        current_stage = "language_analysis"
+        with stage("stage.language_analysis", "language_ms", timings, attributes) as language_span:
             analysis = analyze_text(transcription["transcript"])
             transcription["language"] = analysis["language"]
+            attributes["language"] = "en" if analysis["language"]["code"] == "en" else "unknown"
+            language_span.set_attribute("entity_count", len(analysis["entities"]))
+            language_span.set_attribute("sentiment", analysis["sentiment"]["label"])
+            current_stage = "study_guide_summary"
             with stage("feature.study_guide_summary", "study_guide_summary_ms", timings) as summary_span:
                 summary = summarize_transcript(transcription["transcript"], analysis["language"]["code"])
                 study_guide = make_source_study_guide(transcription["transcript"], analysis["key_terms"],
                                                      summary, transcription.get("segments", []))
                 summary_span.set_attribute("feature.summary_status", summary["status"])
                 summary_span.set_attribute("feature.source_link_count", study_guide["source_link_count"])
-        with stage("stage.text_to_speech", "tts_ms", timings):
+        current_stage = "text_to_speech"
+        with stage("stage.text_to_speech", "tts_ms", timings, attributes) as tts_span:
             spoken_summary = synthesize_summary(recap_text(analysis, study_guide))
+            tts_span.set_attribute("char_count", spoken_summary["character_count"])
         duration = transcription["duration_seconds"]
-        values = {
+        values = with_metric_aliases({
             **timings, "total_ms": round((perf_counter() - start) * 1000, 1),
             "key_terms_per_minute": round(len(analysis["key_terms"]) * 60 / duration, 2) if duration else None,
             "stt_confidence": transcription["confidence"], "audio_duration_seconds": duration,
             "word_count": len(transcription["transcript"].split()),
             "key_phrase_count": len(analysis["key_terms"]), "entity_count": len(analysis["entities"]),
             "sentiment_positive": analysis["sentiment"].get("confidence_scores", {}).get("positive"),
+            # Match the assignment's label mapping; mixed maps to 0 and is separately labelled.
+            "language_sentiment": {"positive": 1.0, "neutral": 0.0, "negative": -1.0}.get(analysis["sentiment"]["label"], 0.0),
             "tts_character_count": spoken_summary["character_count"],
             "study_guide_note_count": len(study_guide["note_items"]),
             "study_guide_source_link_count": study_guide["source_link_count"],
             "study_guide_question_count": len(study_guide["quiz"]),
-        }
+        })
         for name, value in values.items():
             if value is not None:
                 span.set_attribute("pipeline." + name, value)
         span.set_attribute("pipeline.outcome", "succeeded")
-        record_outcome("succeeded", values, trace_id)
+        span.set_attribute("event.name", "pipeline_completed")
+        if transcription["confidence"] is not None:
+            span.set_attribute("stt.confidence", transcription["confidence"])
+        span.set_attribute("stt.language", attributes["language"])
+        span.set_attribute("entities.count", len(analysis["entities"]))
+        span.set_attribute("sentiment", analysis["sentiment"]["label"])
+        record_outcome("succeeded", values, trace_id, **attributes, sentiment=analysis["sentiment"]["label"])
         return {"product": "Lecture Notes Assistant", "transcription": transcription,
                 "analysis": analysis, "study_guide": study_guide, "spoken_summary": spoken_summary,
                 "metrics": values, "trace_id": trace_id}
     except Exception as error:
         span.set_attribute("pipeline.outcome", "failed")
-        record_outcome("failed", {**timings, "total_ms": round((perf_counter() - start) * 1000, 1)}, trace_id)
+        safe_message = f"Lecture pipeline failed during {current_stage}."
+        span.set_attribute("event.name", "pipeline_error")
+        span.set_attribute("error.stage", current_stage)
+        span.set_attribute("error.message", safe_message)
+        span.set_status(Status(StatusCode.ERROR, safe_message))
+        span.record_exception(RuntimeError(safe_message))
+        record_outcome("failed", {**timings, "total_ms": round((perf_counter() - start) * 1000, 1)}, trace_id, **attributes)
         if isinstance(error, AppError):
             raise
         raise AppError(500, "Lecture processing failed. Check the matching request trace for the failed stage.") from None

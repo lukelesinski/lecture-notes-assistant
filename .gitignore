@@ -7,3 +7,9 @@ node_modules/
 temp_audio/
 deployment.zip
 .pytest_cache/
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.webm
+*.ogg

@@ -1,6 +1,7 @@
 """Create a bounded spoken recap using Azure neural text-to-speech."""
 
 import base64
+from collections import Counter
 import os
 
 from errors import AppError
@@ -12,9 +13,12 @@ def recap_text(analysis: dict, study_guide: dict) -> str:
     topics = ", ".join(analysis["key_terms"][:5]) or "No key phrases were identified"
     label = analysis["sentiment"]["label"]
     notes = " ".join(study_guide["notes"][:3])
+    categories = Counter(entity.get("category") or "Uncategorized" for entity in analysis["entities"])
+    entity_summary = ", ".join(f"{count} {category}" for category, count in sorted(categories.items())) or "none detected"
     # The baseline uses source sentences, not an invented generative summary.
     return (f"Lecture recap. Azure Language found {len(analysis['key_terms'])} key phrases. "
             f"Main topics: {topics}. The transcript sentiment is {label}. "
+            f"Named entity types: {entity_summary}. "
             f"Selected lecture notes: {notes}")[:3000]
 
 
