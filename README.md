@@ -8,12 +8,14 @@
 
 Python 3.12 / FastAPI prototype for short English lecture recordings. Checkpoint 2 adds a browser interface, a real Azure neural spoken recap, and correlated pipeline telemetry to the existing continuous-transcription and Azure Language backend.
 
+**Live application:** https://lecture-notes-assistant-ll-cvh2frdydwhdftg5.westus-01.azurewebsites.net/
+
 ## Run locally
 
 Keep your existing `.env` in the project folder. It is not included in this update.
 
 ```bash
-cd /Users/lukelesinski/lecture-notes-assistant
+cd lecture-notes-assistant
 source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 env -u AZURE_SPEECH_KEY -u AZURE_SPEECH_REGION python -m uvicorn main:app --reload
@@ -62,7 +64,7 @@ The standalone `/transcribe` and `/analyze` utilities are retained. Use the comb
 curl --fail-with-body http://127.0.0.1:8000/lecture-notes -F 'audio=@/absolute/path/lecture-test-1.m4a' -o checkpoint2-response.json
 ```
 
-The previous `checkpoint-response.json` remains historical Checkpoint 1 evidence. It does not show this update's TTS or telemetry. Capture a new real response after installing this version.
+The previous `checkpoint-response.json` remains historical Checkpoint 1 evidence. It does not show this update's TTS or telemetry. A final response can be generated with the command above.
 
 ## Observability
 
@@ -116,3 +118,41 @@ See `CHECKPOINT2.md` for the original App Service setup. Live recordings and sou
 - Bundled ffmpeg binary: https://github.com/imageio/imageio-ffmpeg
 
 AI assistance helped prepare the implementation. Read and understand it; describe your own tests and observations in the final reflection.
+## Provision a new Azure environment
+
+These commands describe a fresh setup and create billable resources. They are not needed to use the existing deployment. Choose globally unique resource names and regions available to your subscription. F0 availability and quota vary. B1 incurs ongoing cost. Run from the project root after `az login`; use Azure CLI with the application-insights extension.
+
+```bash
+# Replace these example names before running.
+rg=lecture-notes-example-rg
+app_region=westus
+ai_region=northcentralus
+plan=lecture-notes-example-plan
+webapp=CHOOSE-UNIQUE-WEBAPP-NAME
+speech=CHOOSE-UNIQUE-SPEECH-NAME
+language=CHOOSE-UNIQUE-LANGUAGE-NAME
+workspace=lecture-notes-example-logs
+insights=lecture-notes-example-insights
+
+az extension add --name application-insights --upgrade
+az group create --name "$rg" --location "$ai_region"
+az cognitiveservices account create -g "$rg" -n "$speech" -l "$ai_region" --kind SpeechServices --sku F0 --yes
+az cognitiveservices account create -g "$rg" -n "$language" -l "$ai_region" --kind TextAnalytics --sku F0 --custom-domain "$language" --yes
+az monitor log-analytics workspace create -g "$rg" -n "$workspace" -l "$ai_region" --retention-time 30
+workspace_id=$(az monitor log-analytics workspace show -g "$rg" -n "$workspace" --query id -o tsv)
+az monitor app-insights component create -g "$rg" -a "$insights" -l "$ai_region" --kind web --application-type web --workspace "$workspace_id"
+az appservice plan create -g "$rg" -n "$plan" -l "$app_region" --is-linux --sku B1
+az webapp create -g "$rg" -p "$plan" -n "$webapp" --runtime 'PYTHON:3.12'
+az webapp config set -g "$rg" -n "$webapp" --startup-file 'bash startup.sh'
+```
+
+In the portal, open each Speech and Language resource to retrieve its key; get the Language endpoint and Application Insights connection string from their respective resources. In the web app's **Environment variables**, configure the five settings listed above and `SCM_DO_BUILD_DURING_DEPLOYMENT=true`. Save without revealing their values in screenshots, logs, commits, or chat. Locally, copy `.env.example` to `.env` and supply the settings privately. Never commit `.env`.
+
+Package and deploy from the project root:
+
+```bash
+python scripts/package.py
+az webapp deploy --resource-group "$rg" --name "$webapp" --src-path deployment.zip --type zip
+```
+
+Test `/health` and run a recording on the HTTPS site. For the optional GitHub Actions deployment identity and federated credential setup, see `CHECKPOINT3_TRACK2.md` and `scripts/setup_github_azure.sh`. Configure the confidence alert and dashboard using `docs/FINAL_MONITORING.md`.
